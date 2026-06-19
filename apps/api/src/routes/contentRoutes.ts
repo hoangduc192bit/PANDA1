@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { getUserId } from "../http/auth.js";
-import { createContentSchema } from "../validators/content.js";
+import { createContentSchema, idParamSchema } from "../validators/content.js";
 import { ContentService } from "../services/contentService.js";
 import { ResultService } from "../services/resultService.js";
 
@@ -28,7 +28,8 @@ contentRoutes.post("/", async (req, res, next) => {
 contentRoutes.get("/:id/session", async (req, res, next) => {
   try {
     const userId = getUserId(req);
-    res.json(await ContentService.getSession(userId, req.params.id));
+    const params = idParamSchema.parse(req.params);
+    res.json(await ContentService.getSession(userId, params.id));
   } catch (error) {
     next(error);
   }
@@ -37,9 +38,9 @@ contentRoutes.get("/:id/session", async (req, res, next) => {
 contentRoutes.get("/:id/result", async (req, res, next) => {
   try {
     const userId = getUserId(req);
-    res.json(await ResultService.get(userId, req.params.id));
+    const params = idParamSchema.parse(req.params);
+    res.json(await ResultService.get(userId, params.id));
   } catch (error) {
     next(error);
   }
 });
-

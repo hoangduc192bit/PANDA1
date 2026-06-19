@@ -8,7 +8,8 @@ export const config = {
   aiProviderApiKey: process.env.AI_PROVIDER_API_KEY ?? "",
   openAiModel: process.env.OPENAI_MODEL ?? "gpt-4o-mini",
   claudeModel: process.env.CLAUDE_MODEL ?? "claude-3-5-haiku-latest",
-  devUserId: process.env.DEV_USER_ID ?? "00000000-0000-0000-0000-000000000001"
+  devUserId: process.env.DEV_USER_ID ?? "00000000-0000-0000-0000-000000000001",
+  corsOrigin: process.env.CORS_ORIGIN ?? "*"
 };
 
 export function assertRuntimeConfig() {
@@ -19,4 +20,3 @@ export function assertRuntimeConfig() {
     throw new Error(`Missing required env vars: ${missing.join(", ")}`);
   }
 }
-

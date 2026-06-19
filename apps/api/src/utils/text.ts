@@ -13,4 +13,3 @@ export function assertWordLimit(rawText: string, maxWords = 8000): number {
   }
   return wordCount;
 }
-

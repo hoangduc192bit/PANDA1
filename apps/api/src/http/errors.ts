@@ -18,6 +18,8 @@ export function errorHandler(error: unknown, _req: Request, res: Response, _next
     return res.status(error.status).json({ error: error.message });
   }
   const message = error instanceof Error ? error.message : "Unexpected server error";
-  return res.status(500).json({ error: message });
+  return res.status(500).json({
+    error: "Internal server error",
+    ...(process.env.NODE_ENV === "production" ? {} : { detail: message })
+  });
 }
-

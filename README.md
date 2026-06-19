@@ -43,6 +43,7 @@ cp .env.example .env
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `AI_PROVIDER=mock` để chạy không cần AI key
 - `AI_PROVIDER=openai` hoặc `AI_PROVIDER=claude` khi có `AI_PROVIDER_API_KEY`
+- `CORS_ORIGIN=*` cho mobile dev, hoặc origin cụ thể nếu chạy web/dev proxy
 
 Service role key chỉ dùng ở backend. Không đưa key này vào mobile client.
 
@@ -59,6 +60,14 @@ Cách nhanh nhất trong MVP là mở Supabase SQL Editor và chạy toàn bộ 
 ```bash
 supabase db push
 ```
+
+Seed demo nhanh:
+
+```txt
+supabase/seed.sql
+```
+
+File seed tạo một bài học `ready`, flashcards, quiz và review schedule tới hạn cho `DEV_USER_ID` mặc định.
 
 ## Chạy backend
 
@@ -174,4 +183,3 @@ MVP dùng `x-user-id` header hoặc `DEV_USER_ID` để giả lập user. Cấu 
 - Offline mode
 - React Navigation routing chính thức
 - Test tự động với database thật
-

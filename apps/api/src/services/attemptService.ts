@@ -1,4 +1,5 @@
 import { supabase, unwrap } from "../db/supabase.js";
+import { HttpError } from "../http/errors.js";
 import { ContentService } from "./contentService.js";
 
 type AttemptInput = {
@@ -19,18 +20,33 @@ export class AttemptService {
     let relatedKpId = input.related_kp_id ?? null;
 
     if (input.quiz_question_id) {
-      const question = unwrap(
-        await supabase
+      const questionResult = await supabase
           .from("quiz_questions")
           .select("correct_index,related_kp_id")
           .eq("id", input.quiz_question_id)
           .eq("content_item_id", input.content_item_id)
-          .single()
-      ) as { correct_index: number; related_kp_id: string | null };
+          .maybeSingle();
+      if (questionResult.error) throw new Error(questionResult.error.message);
+      if (!questionResult.data) throw new HttpError(404, "Quiz question not found");
+      const question = questionResult.data as { correct_index: number; related_kp_id: string | null };
       if (input.answer_index !== null && input.answer_index !== undefined) {
         isCorrect = input.answer_index === question.correct_index;
       }
-      relatedKpId = relatedKpId ?? question.related_kp_id;
+      relatedKpId = question.related_kp_id;
+    }
+
+    if (input.flashcard_id) {
+      const flashcardResult = await supabase
+        .from("flashcards")
+        .select("related_kp_id")
+        .eq("id", input.flashcard_id)
+        .eq("content_item_id", input.content_item_id)
+        .maybeSingle();
+      if (flashcardResult.error) throw new Error(flashcardResult.error.message);
+      if (!flashcardResult.data) throw new HttpError(404, "Flashcard not found");
+      if (!input.quiz_question_id) {
+        relatedKpId = flashcardResult.data.related_kp_id;
+      }
     }
 
     const attempt = unwrap(
@@ -53,4 +69,3 @@ export class AttemptService {
     return attempt;
   }
 }
-

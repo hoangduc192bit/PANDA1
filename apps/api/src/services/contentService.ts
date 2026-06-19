@@ -62,22 +62,26 @@ export class ContentService {
         if (row) keyPointIdByAiId.set(kp.id, row.id);
       });
 
-      await supabase.from("flashcards").insert(generated.flashcards.map((card) => ({
-        content_item_id: content.id,
-        related_kp_id: keyPointIdByAiId.get(card.related_kp) ?? null,
-        front: card.front,
-        back: card.back
-      })));
+      unwrap(
+        await supabase.from("flashcards").insert(generated.flashcards.map((card) => ({
+          content_item_id: content.id,
+          related_kp_id: keyPointIdByAiId.get(card.related_kp) ?? null,
+          front: card.front,
+          back: card.back
+        }))).select("id")
+      );
 
-      await supabase.from("quiz_questions").insert(generated.mcq.map((question) => ({
-        content_item_id: content.id,
-        related_kp_id: keyPointIdByAiId.get(question.related_kp) ?? null,
-        question: question.question,
-        options: question.options,
-        correct_index: question.correct,
-        explanation: question.explanation,
-        difficulty: question.difficulty
-      })));
+      unwrap(
+        await supabase.from("quiz_questions").insert(generated.mcq.map((question) => ({
+          content_item_id: content.id,
+          related_kp_id: keyPointIdByAiId.get(question.related_kp) ?? null,
+          question: question.question,
+          options: question.options,
+          correct_index: question.correct,
+          explanation: question.explanation,
+          difficulty: question.difficulty
+        }))).select("id")
+      );
 
       unwrap(
         await supabase
@@ -97,19 +101,23 @@ export class ContentService {
         .update({ status: "failed", error_message: message.slice(0, 500) })
         .eq("id", content.id)
         .eq("user_id", userId);
-      throw error;
+      throw new HttpError(502, "Study generation failed");
     }
   }
 
   static async getSession(userId: string, contentId: string): Promise<StudySession> {
-    const content = unwrap<StudySession["content"]>(
-      await supabase
+    const contentResult = await supabase
         .from("content_items")
         .select("id,title,summary,word_count,status,error_message")
         .eq("id", contentId)
         .eq("user_id", userId)
-        .single()
-    );
+        .maybeSingle();
+    if (contentResult.error) throw new Error(contentResult.error.message);
+    if (!contentResult.data) throw new HttpError(404, "Content item not found");
+    if (contentResult.data.status !== "ready") {
+      throw new HttpError(409, `Content item is ${contentResult.data.status}`);
+    }
+    const content = contentResult.data as StudySession["content"];
 
     const [keyPoints, flashcards, quizQuestions] = await Promise.all([
       supabase.from("key_points").select("id,content_item_id,text,importance").eq("content_item_id", contentId).order("created_at"),

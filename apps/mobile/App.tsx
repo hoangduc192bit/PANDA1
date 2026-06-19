@@ -168,6 +168,9 @@ function StudyScreen({ contentId, openResult }: { contentId: string; openResult:
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [lastCorrect, setLastCorrect] = useState<boolean | null>(null);
   const [seconds, setSeconds] = useState(0);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [flashSubmitting, setFlashSubmitting] = useState(false);
+  const [quizSubmitting, setQuizSubmitting] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -193,34 +196,51 @@ function StudyScreen({ contentId, openResult }: { contentId: string; openResult:
   const quizCount = session.quiz_questions.length;
 
   async function recordFlashcard(remembered: boolean) {
-    if (!session || !flashcard) return;
-    await api.recordAttempt({
-      content_item_id: contentId,
-      flashcard_id: flashcard.id,
-      related_kp_id: flashcard.related_kp_id,
-      is_correct: remembered,
-      time_spent_seconds: null
-    });
-    setShowBack(false);
-    setFlashIndex((value) => Math.min(value + 1, session.flashcards.length - 1));
+    if (!session || !flashcard || flashSubmitting) return;
+    setFlashSubmitting(true);
+    setActionError(null);
+    try {
+      await api.recordAttempt({
+        content_item_id: contentId,
+        flashcard_id: flashcard.id,
+        related_kp_id: flashcard.related_kp_id,
+        is_correct: remembered,
+        time_spent_seconds: null
+      });
+      setShowBack(false);
+      setFlashIndex((value) => Math.min(value + 1, session.flashcards.length - 1));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Không lưu được flashcard attempt");
+    } finally {
+      setFlashSubmitting(false);
+    }
   }
 
   async function answer(index: number) {
-    if (!session || !question || selectedIndex !== null) return;
-    const attempt = await api.recordAttempt({
-      content_item_id: contentId,
-      quiz_question_id: question.id,
-      related_kp_id: question.related_kp_id,
-      answer_index: index,
-      time_spent_seconds: seconds
-    });
-    setSelectedIndex(index);
-    setLastCorrect(attempt.is_correct);
+    if (!session || !question || selectedIndex !== null || quizSubmitting) return;
+    setQuizSubmitting(true);
+    setActionError(null);
+    try {
+      const attempt = await api.recordAttempt({
+        content_item_id: contentId,
+        quiz_question_id: question.id,
+        related_kp_id: question.related_kp_id,
+        answer_index: index,
+        time_spent_seconds: seconds
+      });
+      setSelectedIndex(index);
+      setLastCorrect(attempt.is_correct);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Không lưu được câu trả lời");
+    } finally {
+      setQuizSubmitting(false);
+    }
   }
 
   function nextQuestion() {
     setSelectedIndex(null);
     setLastCorrect(null);
+    setActionError(null);
     setSeconds(0);
     setQuizIndex((value) => Math.min(value + 1, quizCount - 1));
   }
@@ -241,6 +261,9 @@ function StudyScreen({ contentId, openResult }: { contentId: string; openResult:
         ))}
       </View>
 
+      {actionError && <ErrorBlock message={actionError} />}
+
+      {session.flashcards.length === 0 && <EmptyBlock title="Chưa có flashcards" body="Bài học này chưa có dữ liệu flashcard để luyện tập." />}
       {flashcard && (
         <View style={styles.panel}>
           <View style={styles.rowBetween}>
@@ -252,16 +275,17 @@ function StudyScreen({ contentId, openResult }: { contentId: string; openResult:
             <Text style={styles.itemMeta}>Chạm để lật thẻ</Text>
           </Pressable>
           <View style={styles.buttonRow}>
-            <Pressable onPress={() => recordFlashcard(false)} style={styles.secondaryButtonWide}>
+            <Pressable disabled={flashSubmitting} onPress={() => recordFlashcard(false)} style={[styles.secondaryButtonWide, flashSubmitting && styles.disabledButton]}>
               <Text style={styles.secondaryButtonText}>Chưa nhớ</Text>
             </Pressable>
-            <Pressable onPress={() => recordFlashcard(true)} style={styles.primaryButtonFlex}>
-              <Text style={styles.primaryButtonText}>Nhớ</Text>
+            <Pressable disabled={flashSubmitting} onPress={() => recordFlashcard(true)} style={[styles.primaryButtonFlex, flashSubmitting && styles.disabledButton]}>
+              <Text style={styles.primaryButtonText}>{flashSubmitting ? "Đang lưu..." : "Nhớ"}</Text>
             </Pressable>
           </View>
         </View>
       )}
 
+      {session.quiz_questions.length === 0 && <EmptyBlock title="Chưa có quiz" body="Bài học này chưa có câu hỏi để làm kiểm tra." />}
       {question && (
         <View style={styles.panel}>
           <View style={styles.rowBetween}>
@@ -272,13 +296,14 @@ function StudyScreen({ contentId, openResult }: { contentId: string; openResult:
           {question.options.map((option, index) => (
             <Pressable
               key={`${question.id}-${option}`}
-              disabled={selectedIndex !== null}
+              disabled={selectedIndex !== null || quizSubmitting}
               onPress={() => answer(index)}
-              style={[styles.optionButton, selectedIndex === index && (lastCorrect ? styles.correctOption : styles.wrongOption)]}
+              style={[styles.optionButton, (selectedIndex !== null || quizSubmitting) && styles.disabledOption, selectedIndex === index && (lastCorrect ? styles.correctOption : styles.wrongOption)]}
             >
               <Text style={styles.optionText}>{option}</Text>
             </Pressable>
           ))}
+          {quizSubmitting && <ActivityIndicator color="#087f5b" />}
           {selectedIndex !== null && (
             <View style={styles.feedback}>
               <Text style={lastCorrect ? styles.correctText : styles.errorText}>{lastCorrect ? "Đúng" : "Sai"}</Text>
@@ -668,6 +693,9 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
     padding: 14,
     justifyContent: "center"
+  },
+  disabledOption: {
+    opacity: 0.72
   },
   correctOption: {
     backgroundColor: "#d8f5e6",

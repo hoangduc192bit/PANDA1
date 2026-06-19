@@ -11,6 +11,22 @@ function buildUserPrompt(rawText: string) {
 
 export class AIStudyGenerator {
   static async generate(rawText: string): Promise<StudyGenerationResult> {
+    const provider = () => this.generateOnce(rawText);
+    try {
+      return await provider();
+    } catch (firstError) {
+      if (config.aiProvider === "mock") {
+        throw firstError;
+      }
+      try {
+        return await provider();
+      } catch (secondError) {
+        throw secondError instanceof Error ? secondError : firstError;
+      }
+    }
+  }
+
+  private static async generateOnce(rawText: string): Promise<StudyGenerationResult> {
     if (config.aiProvider === "openai") {
       return this.validate(await callOpenAI(rawText));
     }
