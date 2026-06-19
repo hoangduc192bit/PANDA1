@@ -23,6 +23,21 @@ export function assertRuntimeConfig() {
   const missing = [];
   if (!config.supabaseUrl) missing.push("SUPABASE_URL");
   if (!config.supabaseServiceRoleKey) missing.push("SUPABASE_SERVICE_ROLE_KEY");
+  if ((config.aiProvider === "openai" || config.aiProvider === "claude" || config.aiProvider === "anthropic") && !config.aiProviderApiKey) {
+    missing.push("AI_PROVIDER_API_KEY");
+  }
+  if (config.aiProvider === "gemini" && !config.geminiApiKey) {
+    missing.push("GEMINI_API_KEY");
+  }
+  if (config.aiProvider === "openrouter" && !config.openRouterApiKey) {
+    missing.push("OPENROUTER_API_KEY");
+  }
+  if (config.aiProvider === "ollama" && !config.ollamaBaseUrl) {
+    missing.push("OLLAMA_BASE_URL");
+  }
+  if (config.aiProvider === "ollama" && !config.ollamaModel) {
+    missing.push("OLLAMA_MODEL");
+  }
   if (missing.length > 0) {
     throw new Error(`Missing required env vars: ${missing.join(", ")}`);
   }

@@ -47,7 +47,26 @@ cp .env.example .env
 - `AI_PROVIDER_API_KEY` làm fallback cho provider cần key nếu biến provider-specific chưa set
 - `CORS_ORIGIN=*` cho mobile dev, hoặc origin cụ thể nếu chạy web/dev proxy
 
-Service role key và AI provider keys chỉ dùng ở backend. Không đưa các key này vào mobile client.
+Server-side env:
+
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `AI_PROVIDER`
+- `AI_PROVIDER_API_KEY`
+- `GEMINI_API_KEY`
+- `OPENROUTER_API_KEY`
+- `OLLAMA_BASE_URL`
+- `OLLAMA_MODEL`
+- `NODE_ENV`
+- `ALLOW_DEV_USER_FALLBACK`
+- `CORS_ORIGIN`
+
+Expo public env:
+
+- `EXPO_PUBLIC_API_URL`
+- `EXPO_PUBLIC_DEV_USER_ID`
+
+Service role key và AI provider keys chỉ dùng ở backend. Không đưa các key này vào mobile client hoặc biến `EXPO_PUBLIC_*`.
 
 ## Chạy migration Supabase
 
@@ -123,8 +142,8 @@ QA nhanh với mock provider:
 
 QA với provider thật:
 
-1. Đặt `AI_PROVIDER=openai` hoặc `AI_PROVIDER=claude`.
-2. Điền `AI_PROVIDER_API_KEY`.
+1. Đặt `AI_PROVIDER=gemini`, `openai`, `claude`, hoặc `openrouter`.
+2. Điền key tương ứng.
 3. Bắt đầu với `npm run demo:sample -- short` để kiểm tra prompt và chi phí thấp.
 4. Kiểm tra output: summary ngắn, key points không trùng, flashcards dễ học, quiz có 4 options và explanation rõ.
 5. Sau khi short ổn, chạy medium rồi long để kiểm tra khả năng ưu tiên ý quan trọng.
@@ -295,6 +314,22 @@ npm run demo:sample -- short
 
 Dùng cùng command cho `mock`, `gemini`, `openrouter`, hoặc `ollama` sau khi set env tương ứng.
 
+Provider diagnostic không ghi DB:
+
+```bash
+npm run test:ai-provider
+```
+
+Gemini real readiness:
+
+```bash
+AI_PROVIDER=gemini GEMINI_API_KEY=your_google_ai_studio_key npm run test:ai-provider
+AI_PROVIDER=gemini GEMINI_API_KEY=your_google_ai_studio_key npm run dev:api
+npm run demo:sample -- short
+```
+
+Nếu Gemini bị quota/rate limit, backend sẽ trả lỗi provider rõ và content item được mark `failed`.
+
 ## E2E DB test với Supabase thật
 
 Yêu cầu:
@@ -319,11 +354,47 @@ Script sẽ:
 6. Gọi `POST /review/schedule`.
 7. Đặt `next_review_at` về quá khứ bằng service role để kiểm tra `GET /review/due`.
 
+Nếu fail, script in step đang lỗi:
+
+- `create content`
+- `verify content_items`
+- `verify key_points`
+- `verify flashcards`
+- `verify quiz_questions`
+- `submit attempts`
+- `get result`
+- `create review schedule`
+- `get due reviews`
+
 Có thể truyền sample khác:
 
 ```bash
 npm run test:e2e:db -- apps/api/samples/medium-study-sample.txt
 ```
+
+## Deploy public readiness
+
+Backend có thể deploy lên Render, Railway, Fly.io hoặc VPS Node.js. Set server env trên platform deploy:
+
+```txt
+NODE_ENV=production
+ALLOW_DEV_USER_FALLBACK=false
+CORS_ORIGIN=https://your-app-origin.example
+SUPABASE_URL=...
+SUPABASE_SERVICE_ROLE_KEY=...
+AI_PROVIDER=gemini
+GEMINI_API_KEY=...
+```
+
+Không dùng `CORS_ORIGIN=*` lâu dài khi public rộng. Chỉ dùng trong dev hoặc demo nội bộ.
+
+Mobile gọi backend public bằng:
+
+```txt
+EXPO_PUBLIC_API_URL=https://your-backend.example
+```
+
+Không đưa `SUPABASE_SERVICE_ROLE_KEY`, `AI_PROVIDER_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, hoặc secret khác vào mobile bundle.
 
 ## Chưa làm trong MVP
 

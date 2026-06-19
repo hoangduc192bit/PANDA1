@@ -9,7 +9,8 @@
     "start": "node dist/server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "demo:sample": "node scripts/create-sample-content.mjs",
-    "test:e2e:db": "node scripts/e2e-db-test.mjs"
+    "test:e2e:db": "node scripts/e2e-db-test.mjs",
+    "test:ai-provider": "tsx scripts/test-ai-provider.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.4",
