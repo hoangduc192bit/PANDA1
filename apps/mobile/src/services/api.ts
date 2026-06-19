@@ -44,7 +44,7 @@ export const api = {
     answer_index?: number | null;
     is_correct?: boolean | null;
     time_spent_seconds?: number | null;
-  }) => request<{ id: string; is_correct: boolean | null; related_kp_id: string | null }>("/attempts", {
+  }) => request<{ id: string; is_correct: boolean | null; related_kp_id: string | null; correct_index: number | null }>("/attempts", {
     method: "POST",
     body: JSON.stringify(body)
   }),

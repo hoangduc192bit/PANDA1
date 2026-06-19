@@ -18,6 +18,7 @@ export class AttemptService {
 
     let isCorrect = input.is_correct ?? null;
     let relatedKpId = input.related_kp_id ?? null;
+    let correctIndex: number | null = null;
 
     if (input.quiz_question_id) {
       const questionResult = await supabase
@@ -29,6 +30,7 @@ export class AttemptService {
       if (questionResult.error) throw new Error(questionResult.error.message);
       if (!questionResult.data) throw new HttpError(404, "Quiz question not found");
       const question = questionResult.data as { correct_index: number; related_kp_id: string | null };
+      correctIndex = question.correct_index;
       if (input.answer_index !== null && input.answer_index !== undefined) {
         isCorrect = input.answer_index === question.correct_index;
       }
@@ -49,7 +51,7 @@ export class AttemptService {
       }
     }
 
-    const attempt = unwrap(
+    const attempt = unwrap<{ id: string; is_correct: boolean | null; related_kp_id: string | null }>(
       await supabase
         .from("attempts")
         .insert({
@@ -66,6 +68,6 @@ export class AttemptService {
         .single()
     );
 
-    return attempt;
+    return { ...attempt, correct_index: correctIndex };
   }
 }

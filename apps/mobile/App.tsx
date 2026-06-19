@@ -99,10 +99,10 @@ function HomeScreen({ openCreate, openStudy }: { openCreate: () => void; openStu
       {!loading && !error && items.length === 0 && <EmptyBlock title="Chưa có bài học" body="Tạo bài đầu tiên từ một đoạn text ngắn để kiểm tra end-to-end." />}
 
       {items.map((item) => (
-        <Pressable key={item.id} onPress={() => item.status === "ready" && openStudy(item.id)} style={styles.listItem}>
+        <Pressable key={item.id} disabled={item.status !== "ready"} onPress={() => openStudy(item.id)} style={[styles.listItem, item.status !== "ready" && styles.disabledOption]}>
           <View style={{ flex: 1 }}>
             <Text style={styles.itemTitle}>{item.title ?? "Bài học đang xử lý"}</Text>
-            <Text style={styles.itemMeta}>{item.word_count} từ</Text>
+            <Text style={styles.itemMeta}>{item.word_count} từ · {item.status === "ready" ? "chạm để học" : item.status === "failed" ? "cần tạo lại" : "đợi xử lý xong"}</Text>
             {item.error_message ? <Text style={styles.errorText}>{item.error_message}</Text> : null}
           </View>
           <StatusPill status={item.status} />
@@ -118,6 +118,11 @@ function CreateScreen({ onCreated }: { onCreated: (id: string) => void }) {
   const [error, setError] = useState<string | null>(null);
   const wordCount = useMemo(() => rawText.trim().split(/\s+/).filter(Boolean).length, [rawText]);
   const canSubmit = wordCount > 0 && wordCount <= 8000 && !loading;
+  const wordCounterLabel = wordCount === 0
+    ? "Cần nhập nội dung"
+    : wordCount > 8000
+      ? "Vượt giới hạn MVP"
+      : "Sẵn sàng tạo bài học";
 
   async function submit() {
     if (!canSubmit) return;
@@ -147,7 +152,7 @@ function CreateScreen({ onCreated }: { onCreated: (id: string) => void }) {
         style={styles.textArea}
       />
       <View style={styles.rowBetween}>
-        <Text style={[styles.itemMeta, wordCount > 8000 && styles.errorText]}>{wordCount} / 8000 từ</Text>
+        <Text style={[styles.itemMeta, (wordCount === 0 || wordCount > 8000) && styles.errorText]}>{wordCount} / 8000 từ · {wordCounterLabel}</Text>
         {loading ? <ActivityIndicator color="#087f5b" /> : null}
       </View>
       {error && <ErrorBlock message={error} />}
@@ -167,10 +172,12 @@ function StudyScreen({ contentId, openResult }: { contentId: string; openResult:
   const [quizIndex, setQuizIndex] = useState(0);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [lastCorrect, setLastCorrect] = useState<boolean | null>(null);
+  const [correctIndex, setCorrectIndex] = useState<number | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [actionError, setActionError] = useState<string | null>(null);
   const [flashSubmitting, setFlashSubmitting] = useState(false);
   const [quizSubmitting, setQuizSubmitting] = useState(false);
+  const [lastFlashResult, setLastFlashResult] = useState<"remembered" | "missed" | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -208,6 +215,7 @@ function StudyScreen({ contentId, openResult }: { contentId: string; openResult:
         time_spent_seconds: null
       });
       setShowBack(false);
+      setLastFlashResult(remembered ? "remembered" : "missed");
       setFlashIndex((value) => Math.min(value + 1, session.flashcards.length - 1));
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Không lưu được flashcard attempt");
@@ -230,6 +238,7 @@ function StudyScreen({ contentId, openResult }: { contentId: string; openResult:
       });
       setSelectedIndex(index);
       setLastCorrect(attempt.is_correct);
+      setCorrectIndex(attempt.correct_index);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Không lưu được câu trả lời");
     } finally {
@@ -240,6 +249,7 @@ function StudyScreen({ contentId, openResult }: { contentId: string; openResult:
   function nextQuestion() {
     setSelectedIndex(null);
     setLastCorrect(null);
+    setCorrectIndex(null);
     setActionError(null);
     setSeconds(0);
     setQuizIndex((value) => Math.min(value + 1, quizCount - 1));
@@ -251,8 +261,12 @@ function StudyScreen({ contentId, openResult }: { contentId: string; openResult:
       <Text style={styles.title}>{session.content.title ?? "Bài học"}</Text>
 
       <View style={styles.panel}>
-        <Text style={styles.sectionTitle}>Tóm tắt</Text>
+        <StepLabel number="1" label="Tóm tắt" />
         <Text style={styles.body}>{session.content.summary}</Text>
+      </View>
+
+      <View style={styles.panel}>
+        <StepLabel number="2" label="Ý chính" />
         {session.key_points.map((point) => (
           <View key={point.id} style={styles.keyPointRow}>
             <Text style={styles.keyPointIndex}>{point.importance}</Text>
@@ -267,9 +281,14 @@ function StudyScreen({ contentId, openResult }: { contentId: string; openResult:
       {flashcard && (
         <View style={styles.panel}>
           <View style={styles.rowBetween}>
-            <Text style={styles.sectionTitle}>Flashcard</Text>
+            <StepLabel number="3" label="Flashcards" />
             <Text style={styles.itemMeta}>{flashIndex + 1}/{session.flashcards.length}</Text>
           </View>
+          {lastFlashResult && (
+            <Text style={lastFlashResult === "remembered" ? styles.correctText : styles.errorText}>
+              Thẻ trước: {lastFlashResult === "remembered" ? "đã nhớ" : "chưa nhớ"}
+            </Text>
+          )}
           <Pressable onPress={() => setShowBack((value) => !value)} style={styles.flashcard}>
             <Text style={styles.flashcardText}>{showBack ? flashcard.back : flashcard.front}</Text>
             <Text style={styles.itemMeta}>Chạm để lật thẻ</Text>
@@ -289,7 +308,7 @@ function StudyScreen({ contentId, openResult }: { contentId: string; openResult:
       {question && (
         <View style={styles.panel}>
           <View style={styles.rowBetween}>
-            <Text style={styles.sectionTitle}>Quiz</Text>
+            <StepLabel number="4" label="Quiz" />
             <Text style={styles.itemMeta}>{seconds}s</Text>
           </View>
           <Text style={styles.question}>{quizIndex + 1}. {question.question}</Text>
@@ -298,9 +317,15 @@ function StudyScreen({ contentId, openResult }: { contentId: string; openResult:
               key={`${question.id}-${option}`}
               disabled={selectedIndex !== null || quizSubmitting}
               onPress={() => answer(index)}
-              style={[styles.optionButton, (selectedIndex !== null || quizSubmitting) && styles.disabledOption, selectedIndex === index && (lastCorrect ? styles.correctOption : styles.wrongOption)]}
+              style={[
+                styles.optionButton,
+                (selectedIndex !== null || quizSubmitting) && styles.disabledOption,
+                selectedIndex !== null && index === correctIndex && styles.correctOption,
+                selectedIndex === index && lastCorrect === false && styles.wrongOption
+              ]}
             >
               <Text style={styles.optionText}>{option}</Text>
+              {selectedIndex !== null && index === correctIndex ? <Text style={styles.optionHint}>Đáp án đúng</Text> : null}
             </Pressable>
           ))}
           {quizSubmitting && <ActivityIndicator color="#087f5b" />}
@@ -340,9 +365,18 @@ function ResultScreen({ contentId, restart }: { contentId: string; restart: () =
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
-      <Text style={styles.eyebrow}>Tổng kết</Text>
+      <StepLabel number="5" label="Tổng kết" />
       <Text style={styles.score}>{result.accuracy}%</Text>
-      <Text style={styles.body}>{result.correct_count}/{result.total_questions} câu đúng. Lịch ôn kế tiếp: {result.next_review_at ? new Date(result.next_review_at).toLocaleString() : "chưa có"}.</Text>
+      <View style={styles.statsRow}>
+        <View style={styles.statBox}>
+          <Text style={styles.statValue}>{result.correct_count}/{result.total_questions}</Text>
+          <Text style={styles.itemMeta}>câu đúng</Text>
+        </View>
+        <View style={styles.statBox}>
+          <Text style={styles.statValue}>{result.next_review_at ? new Date(result.next_review_at).toLocaleDateString() : "Chưa có"}</Text>
+          <Text style={styles.itemMeta}>lịch ôn</Text>
+        </View>
+      </View>
       <View style={styles.panel}>
         <Text style={styles.sectionTitle}>Phần còn yếu</Text>
         {result.weak_key_points.length === 0 ? (
@@ -395,9 +429,19 @@ function ReviewScreen({ openStudy }: { openStudy: (id: string) => void }) {
 }
 
 function StatusPill({ status }: { status: string }) {
+  const label = status === "ready" ? "Sẵn sàng" : status === "failed" ? "Lỗi" : "Đang tạo";
   return (
     <View style={[styles.statusPill, status === "ready" ? styles.statusReady : status === "failed" ? styles.statusFailed : styles.statusProcessing]}>
-      <Text style={styles.statusText}>{status}</Text>
+      <Text style={styles.statusText}>{label}</Text>
+    </View>
+  );
+}
+
+function StepLabel({ number, label }: { number: string; label: string }) {
+  return (
+    <View style={styles.stepLabel}>
+      <Text style={styles.stepNumber}>{number}</Text>
+      <Text style={styles.sectionTitle}>{label}</Text>
     </View>
   );
 }
@@ -492,6 +536,21 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "800",
     color: "#10261d"
+  },
+  stepLabel: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10
+  },
+  stepNumber: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "#087f5b",
+    color: "#ffffff",
+    fontWeight: "900",
+    textAlign: "center",
+    paddingTop: 4
   },
   body: {
     fontSize: 15,
@@ -711,8 +770,31 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     fontWeight: "700"
   },
+  optionHint: {
+    marginTop: 4,
+    color: "#087f5b",
+    fontSize: 12,
+    fontWeight: "800"
+  },
   feedback: {
     gap: 10
+  },
+  statsRow: {
+    flexDirection: "row",
+    gap: 10
+  },
+  statBox: {
+    flex: 1,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#dfe9e4",
+    backgroundColor: "#ffffff",
+    padding: 14
+  },
+  statValue: {
+    color: "#10261d",
+    fontSize: 20,
+    fontWeight: "900"
   },
   score: {
     fontSize: 64,

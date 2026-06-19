@@ -3,10 +3,10 @@ import { config } from "../config.js";
 import { aiGenerationSchema } from "../validators/ai.js";
 
 const systemPrompt =
-  "You create study content from user-provided source material. Use only the source material. Do not invent facts. Return valid JSON only, with no markdown or extra explanation.";
+  "You create high-quality study content from user-provided source material. Use only the source material. Do not invent facts, examples, statistics, names, or claims outside the source. Return valid JSON only, with no markdown or extra explanation.";
 
 function buildUserPrompt(rawText: string) {
-  return `Source content:\n\"\"\"\n${rawText}\n\"\"\"\n\nCreate JSON with this schema:\n{\n  "title": "short title",\n  "summary": "3-5 sentence short summary",\n  "key_points": [{ "id": "kp1", "text": "main idea", "importance": 1 }],\n  "mcq": [{ "id": "q1", "question": "question", "options": ["A", "B", "C", "D"], "correct": 0, "explanation": "why correct", "related_kp": "kp1", "difficulty": "medium" }],\n  "flashcards": [{ "id": "f1", "front": "front", "back": "back", "related_kp": "kp1" }]\n}\n\nRequirements: 6-10 key_points, 8 MCQs, 8 flashcards. If content is too short, create at least 3 key_points, 4 flashcards, 4 MCQs. MCQs must test understanding, not just recall. Each MCQ has exactly 4 options. correct is 0-3. related_kp must match a key_points id. difficulty is easy, medium, or hard. Return JSON only.`;
+  return `Source content:\n\"\"\"\n${rawText}\n\"\"\"\n\nCreate JSON with this schema:\n{\n  "title": "short title",\n  "summary": "3-5 concise sentences, no filler",\n  "key_points": [{ "id": "kp1", "text": "distinct main idea", "importance": 1 }],\n  "mcq": [{ "id": "q1", "question": "conceptual question", "options": ["A", "B", "C", "D"], "correct": 0, "explanation": "why the correct option follows from the source", "related_kp": "kp1", "difficulty": "medium" }],\n  "flashcards": [{ "id": "f1", "front": "specific recall prompt", "back": "short checkable answer", "related_kp": "kp1" }]\n}\n\nQuality requirements:\n- Return JSON only.\n- Use only the source content. Do not add outside facts.\n- For long content, prioritize the most important ideas across the whole source, not just the first section.\n- Summary must be short, clear, and no more than 5 sentences.\n- Create 6-10 distinct key_points with no duplicates. Prefer definitions, mechanisms, tradeoffs, procedures, and common misconceptions.\n- Create 8 flashcards. Each front should test one idea. Each back should be concise and easy to check.\n- Create 8 MCQs. Each question must test understanding, application, comparison, or cause-and-effect, not simple phrase recall.\n- Each MCQ must have exactly 4 plausible options. Distractors should reflect likely misunderstandings.\n- correct must be an index from 0 to 3.\n- explanation must explain why the correct option is correct using the source.\n- related_kp must exactly match an id in key_points.\n- difficulty must be easy, medium, or hard.\n- If the source is too short, still create at least 3 key_points, 4 flashcards, and 4 MCQs based only on available information.`;
 }
 
 export class AIStudyGenerator {
@@ -28,16 +28,16 @@ export class AIStudyGenerator {
 
   private static async generateOnce(rawText: string): Promise<StudyGenerationResult> {
     if (config.aiProvider === "openai") {
-      return this.validate(await callOpenAI(rawText));
+      return this.validate(await callOpenAI(rawText), rawText);
     }
     if (config.aiProvider === "claude" || config.aiProvider === "anthropic") {
-      return this.validate(await callClaude(rawText));
+      return this.validate(await callClaude(rawText), rawText);
     }
-    return this.validate(mockGeneration(rawText));
+    return this.validate(mockGeneration(rawText), rawText);
   }
 
-  private static validate(value: unknown): StudyGenerationResult {
-    return aiGenerationSchema.parse(value);
+  private static validate(value: unknown, rawText: string): StudyGenerationResult {
+    return aiGenerationSchema.parse(normalizeStudyGeneration(value, rawText));
   }
 }
 
@@ -81,7 +81,7 @@ async function callClaude(rawText: string): Promise<unknown> {
     },
     body: JSON.stringify({
       model: config.claudeModel,
-      max_tokens: 4000,
+      max_tokens: 5000,
       system: systemPrompt,
       messages: [{ role: "user", content: buildUserPrompt(rawText) }],
       temperature: 0.2
@@ -105,6 +105,217 @@ function parseJsonWithRepair(text: string): unknown {
     }
     throw new Error("AI returned invalid JSON");
   }
+}
+
+function normalizeStudyGeneration(value: unknown, rawText: string): StudyGenerationResult {
+  const source = isRecord(value) ? value : {};
+  const sourceSentences = splitSentences(rawText);
+  const rawKeyPoints = Array.isArray(source.key_points) ? source.key_points : [];
+  const keyPointIdMap = new Map<string, string>();
+
+  const keyPoints = uniqueByText(rawKeyPoints.map((item, index) => {
+    if (!isRecord(item)) return null;
+    const text = cleanString(item.text);
+    if (!text) return null;
+    const id = `kp${index + 1}`;
+    const oldId = cleanString(item.id);
+    if (oldId) keyPointIdMap.set(oldId, id);
+    return {
+      id,
+      text: truncate(text, 220),
+      importance: clampInt(Number(item.importance ?? 3), 1, 5)
+    };
+  }).filter(isPresent)).slice(0, 10);
+
+  for (const sentence of sourceSentences) {
+    if (keyPoints.length >= 3) break;
+    const text = truncate(sentence, 220);
+    if (text && !keyPoints.some((kp) => normalizeText(kp.text) === normalizeText(text))) {
+      keyPoints.push({ id: `kp${keyPoints.length + 1}`, text, importance: 3 });
+    }
+  }
+
+  if (keyPoints.length === 0) {
+    throw new Error("AI output has no usable key points");
+  }
+
+  keyPoints.forEach((kp, index) => {
+    kp.id = `kp${index + 1}`;
+  });
+
+  const firstKeyPoint = keyPoints[0];
+  if (!firstKeyPoint) {
+    throw new Error("AI output has no usable key points");
+  }
+
+  const title = truncate(cleanString(source.title) || firstSentence(rawText) || "Study session", 120);
+  const summary = truncate(cleanString(source.summary) || sourceSentences.slice(0, 3).join(" "), 700);
+  if (!summary) {
+    throw new Error("AI output has no usable summary");
+  }
+
+  const resolveRelated = (related: unknown, fallbackIndex: number) => {
+    const rawRelated = cleanString(related);
+    const mapped = rawRelated ? keyPointIdMap.get(rawRelated) : null;
+    if (mapped && keyPoints.some((kp) => kp.id === mapped)) return mapped;
+    return keyPoints[fallbackIndex % keyPoints.length]?.id ?? firstKeyPoint.id;
+  };
+
+  const rawMcq = Array.isArray(source.mcq) ? source.mcq : [];
+  const mcq = uniqueByQuestion(rawMcq.map((item, index) => {
+    if (!isRecord(item)) return null;
+    const question = truncate(cleanString(item.question), 240);
+    if (!question) return null;
+    const options = normalizeOptions(Array.isArray(item.options) ? item.options : [], Number(item.correct ?? 0));
+    return {
+      id: `q${index + 1}`,
+      question,
+      options,
+      correct: clampInt(Number(item.correct ?? 0), 0, 3),
+      explanation: truncate(cleanString(item.explanation) || `The correct answer follows from this key point: ${keyPoints[index % keyPoints.length]?.text ?? firstKeyPoint.text}`, 360),
+      related_kp: resolveRelated(item.related_kp, index),
+      difficulty: normalizeDifficulty(item.difficulty)
+    };
+  }).filter(isPresent)).slice(0, 8);
+
+  for (const [index, keyPoint] of keyPoints.entries()) {
+    if (mcq.length >= 4) break;
+    mcq.push({
+      id: `q${mcq.length + 1}`,
+      question: `Which statement best matches this key point: ${truncate(keyPoint.text, 120)}?`,
+      options: [
+        keyPoint.text,
+        "A detail that is not supported by the source",
+        "A broader claim that the source does not establish",
+        "A reversed version of the source idea"
+      ],
+      correct: 0,
+      explanation: `The correct option restates the source-backed key point: ${keyPoint.text}`,
+      related_kp: keyPoint.id,
+      difficulty: index === 0 ? "easy" : "medium"
+    });
+  }
+
+  const rawFlashcards = Array.isArray(source.flashcards) ? source.flashcards : [];
+  const flashcards = uniqueByQuestion(rawFlashcards.map((item, index) => {
+    if (!isRecord(item)) return null;
+    const front = truncate(cleanString(item.front), 180);
+    const back = truncate(cleanString(item.back), 280);
+    if (!front || !back) return null;
+    return {
+      id: `f${index + 1}`,
+      front,
+      back,
+      related_kp: resolveRelated(item.related_kp, index)
+    };
+  }).filter(isPresent)).slice(0, 8);
+
+  for (const keyPoint of keyPoints) {
+    if (flashcards.length >= 4) break;
+    flashcards.push({
+      id: `f${flashcards.length + 1}`,
+      front: `What is the main idea of this point: ${truncate(keyPoint.text, 90)}?`,
+      back: keyPoint.text,
+      related_kp: keyPoint.id
+    });
+  }
+
+  mcq.forEach((item, index) => {
+    item.id = `q${index + 1}`;
+  });
+  flashcards.forEach((item, index) => {
+    item.id = `f${index + 1}`;
+  });
+
+  return {
+    title,
+    summary,
+    key_points: keyPoints,
+    mcq,
+    flashcards
+  };
+}
+
+function normalizeOptions(options: unknown[], correctIndex: number): [string, string, string, string] {
+  const cleaned = options.map(cleanString).filter(Boolean);
+  const unique = Array.from(new Set(cleaned.map((item) => truncate(item, 180))));
+  while (unique.length < 4) {
+    const fillers = [
+      "A claim not supported by the source",
+      "A statement that is too broad for the source",
+      "A reversed interpretation of the source",
+      "An unrelated detail"
+    ];
+    unique.push(fillers[unique.length] ?? `Unsupported option ${unique.length + 1}`);
+  }
+  const result = unique.slice(0, 4) as [string, string, string, string];
+  const safeCorrect = clampInt(correctIndex, 0, 3);
+  if (!result[safeCorrect]) {
+    result[0] = result[0] || "The source-backed answer";
+  }
+  return result;
+}
+
+function splitSentences(text: string): string[] {
+  return text
+    .replace(/\s+/g, " ")
+    .split(/(?<=[.!?])\s+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.length >= 30)
+    .slice(0, 10);
+}
+
+function firstSentence(text: string): string {
+  return splitSentences(text)[0] ?? text.replace(/\s+/g, " ").trim().slice(0, 80);
+}
+
+function cleanString(value: unknown): string {
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+}
+
+function truncate(value: string, maxLength: number): string {
+  return value.length <= maxLength ? value : `${value.slice(0, maxLength - 3).trim()}...`;
+}
+
+function clampInt(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min;
+  return Math.max(min, Math.min(max, Math.round(value)));
+}
+
+function normalizeDifficulty(value: unknown): "easy" | "medium" | "hard" {
+  return value === "easy" || value === "medium" || value === "hard" ? value : "medium";
+}
+
+function normalizeText(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function uniqueByText<T extends { text: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const key = normalizeText(item.text);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function uniqueByQuestion<T extends { question?: string; front?: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const key = normalizeText(item.question ?? item.front ?? "");
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isPresent<T>(value: T | null): value is T {
+  return value !== null;
 }
 
 function mockGeneration(rawText: string): StudyGenerationResult {

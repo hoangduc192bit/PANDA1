@@ -9,6 +9,7 @@
   "scripts": {
     "dev:api": "npm run dev -w apps/api",
     "dev:mobile": "npm run start -w apps/mobile",
+    "demo:sample": "npm run demo:sample -w apps/api --",
     "typecheck": "npm run typecheck -ws --if-present",
     "lint": "npm run lint -ws --if-present"
   },
