@@ -18,7 +18,7 @@ export class ReviewService {
     await ContentService.assertOwned(userId, contentId);
     const nextReviewAt = nextReviewForAccuracy(accuracy);
     const stage = accuracy >= 80 ? 2 : accuracy >= 50 ? 1 : 0;
-    const result = unwrap(
+    const result = unwrap<{ id: string; next_review_at: string; interval_stage: number; repetition_count: number }>(
       await supabase
         .from("review_schedule")
         .upsert({
@@ -45,4 +45,3 @@ export class ReviewService {
     return unwrap(result);
   }
 }
-

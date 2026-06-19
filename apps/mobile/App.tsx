@@ -190,6 +190,7 @@ function StudyScreen({ contentId, openResult }: { contentId: string; openResult:
 
   const flashcard = session.flashcards[flashIndex];
   const question = session.quiz_questions[quizIndex];
+  const quizCount = session.quiz_questions.length;
 
   async function recordFlashcard(remembered: boolean) {
     if (!session || !flashcard) return;
@@ -221,7 +222,7 @@ function StudyScreen({ contentId, openResult }: { contentId: string; openResult:
     setSelectedIndex(null);
     setLastCorrect(null);
     setSeconds(0);
-    setQuizIndex((value) => Math.min(value + 1, session.quiz_questions.length - 1));
+    setQuizIndex((value) => Math.min(value + 1, quizCount - 1));
   }
 
   return (
@@ -692,4 +693,3 @@ const styles = StyleSheet.create({
     color: "#087f5b"
   }
 });
-

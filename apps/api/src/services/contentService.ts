@@ -29,7 +29,7 @@ export class ContentService {
 
   static async createFromText(userId: string, rawText: string) {
     const wordCount = assertWordLimit(rawText);
-    const content = unwrap(
+    const content = unwrap<{ id: string }>(
       await supabase
         .from("content_items")
         .insert({
@@ -102,7 +102,7 @@ export class ContentService {
   }
 
   static async getSession(userId: string, contentId: string): Promise<StudySession> {
-    const content = unwrap(
+    const content = unwrap<StudySession["content"]>(
       await supabase
         .from("content_items")
         .select("id,title,summary,word_count,status,error_message")
@@ -140,4 +140,3 @@ export class ContentService {
     if (!result.data) throw new HttpError(404, "Content item not found");
   }
 }
-

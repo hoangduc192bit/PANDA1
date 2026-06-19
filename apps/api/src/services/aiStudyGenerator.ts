@@ -99,30 +99,40 @@ function mockGeneration(rawText: string): StudyGenerationResult {
     text: `Y chinh ${index + 1}: ${seed}${index === 0 ? "" : ` (${index + 1})`}`,
     importance: index < 2 ? 5 : 3
   }));
+  const fallbackPoint = keyPoints[0];
+  if (!fallbackPoint) {
+    throw new Error("Mock generation failed to create key points");
+  }
+  const pointAt = (index: number) => keyPoints[index % keyPoints.length] ?? fallbackPoint;
   return {
     title: clean.slice(0, 56) || "Bai hoc moi",
     summary: `Ban tom tat mock duoc tao tu noi dung nguoi dung cung cap. No giup kiem thu luong tao bai hoc khi chua cau hinh AI key.`,
     key_points: keyPoints,
-    mcq: Array.from({ length: 8 }, (_, index) => ({
-      id: `q${index + 1}`,
-      question: `Cau ${index + 1}: Y nao phu hop nhat voi noi dung da hoc?`,
-      options: [
-        keyPoints[index % keyPoints.length].text,
-        "Mot lua chon khong lien quan",
-        "Mot ket luan khong co trong noi dung",
-        "Mot chi tiet bi dien giai sai"
-      ],
-      correct: 0,
-      explanation: "Dap an dung vi bam sat y chinh duoc rut ra tu noi dung nguon.",
-      related_kp: keyPoints[index % keyPoints.length].id,
-      difficulty: index < 2 ? "easy" : index > 5 ? "hard" : "medium"
-    })),
-    flashcards: Array.from({ length: 8 }, (_, index) => ({
-      id: `f${index + 1}`,
-      front: `The ${index + 1}: Nho y chinh nao?`,
-      back: keyPoints[index % keyPoints.length].text,
-      related_kp: keyPoints[index % keyPoints.length].id
-    }))
+    mcq: Array.from({ length: 8 }, (_, index) => {
+      const point = pointAt(index);
+      return {
+        id: `q${index + 1}`,
+        question: `Cau ${index + 1}: Y nao phu hop nhat voi noi dung da hoc?`,
+        options: [
+          point.text,
+          "Mot lua chon khong lien quan",
+          "Mot ket luan khong co trong noi dung",
+          "Mot chi tiet bi dien giai sai"
+        ],
+        correct: 0,
+        explanation: "Dap an dung vi bam sat y chinh duoc rut ra tu noi dung nguon.",
+        related_kp: point.id,
+        difficulty: index < 2 ? "easy" : index > 5 ? "hard" : "medium"
+      };
+    }),
+    flashcards: Array.from({ length: 8 }, (_, index) => {
+      const point = pointAt(index);
+      return {
+        id: `f${index + 1}`,
+        front: `The ${index + 1}: Nho y chinh nao?`,
+        back: point.text,
+        related_kp: point.id
+      };
+    })
   };
 }
-
