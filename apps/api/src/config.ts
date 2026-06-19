@@ -8,6 +8,12 @@ export const config = {
   aiProviderApiKey: process.env.AI_PROVIDER_API_KEY ?? "",
   openAiModel: process.env.OPENAI_MODEL ?? "gpt-4o-mini",
   claudeModel: process.env.CLAUDE_MODEL ?? "claude-3-5-haiku-latest",
+  geminiApiKey: process.env.GEMINI_API_KEY ?? process.env.AI_PROVIDER_API_KEY ?? "",
+  geminiModel: process.env.GEMINI_MODEL ?? "gemini-1.5-flash",
+  openRouterApiKey: process.env.OPENROUTER_API_KEY ?? process.env.AI_PROVIDER_API_KEY ?? "",
+  openRouterModel: process.env.OPENROUTER_MODEL ?? "openrouter/free",
+  ollamaBaseUrl: process.env.OLLAMA_BASE_URL ?? "http://localhost:11434",
+  ollamaModel: process.env.OLLAMA_MODEL ?? "llama3.1",
   devUserId: process.env.DEV_USER_ID ?? "00000000-0000-0000-0000-000000000001",
   corsOrigin: process.env.CORS_ORIGIN ?? "*",
   allowDevUserFallback: process.env.ALLOW_DEV_USER_FALLBACK === "true" || process.env.NODE_ENV !== "production"

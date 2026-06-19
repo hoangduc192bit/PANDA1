@@ -8,6 +8,7 @@ MVP mobile app học nhanh bằng AI. Người dùng paste text, backend tạo t
 - Backend: Node.js Express
 - Database/Auth target: Supabase Postgres
 - AI: provider abstraction cho `mock`, `openai`, `claude`
+- Free/low-cost AI options: `gemini`, `openrouter`, `ollama`
 - Validation: Zod ở backend
 
 ## Cấu trúc
@@ -42,10 +43,11 @@ cp .env.example .env
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `AI_PROVIDER=mock` để chạy không cần AI key
-- `AI_PROVIDER=openai` hoặc `AI_PROVIDER=claude` khi có `AI_PROVIDER_API_KEY`
+- `AI_PROVIDER=openai`, `claude`, `gemini`, `openrouter`, hoặc `ollama`
+- `AI_PROVIDER_API_KEY` làm fallback cho provider cần key nếu biến provider-specific chưa set
 - `CORS_ORIGIN=*` cho mobile dev, hoặc origin cụ thể nếu chạy web/dev proxy
 
-Service role key chỉ dùng ở backend. Không đưa key này vào mobile client.
+Service role key và AI provider keys chỉ dùng ở backend. Không đưa các key này vào mobile client.
 
 ## Chạy migration Supabase
 
@@ -234,13 +236,64 @@ NODE_ENV=production
 ALLOW_DEV_USER_FALLBACK=false
 ```
 
-## AI mode
+## AI providers
 
 `AI_PROVIDER=mock` tạo dữ liệu học giả lập từ text đầu vào. Dùng mode này để test end-to-end không cần API key.
 
 `AI_PROVIDER=openai` gọi OpenAI Chat Completions JSON mode.
 
 `AI_PROVIDER=claude` gọi Anthropic Messages API và parse JSON trả về.
+
+`AI_PROVIDER=gemini` gọi Gemini API server-side. Mặc định:
+
+```txt
+GEMINI_MODEL=gemini-1.5-flash
+GEMINI_API_KEY=your_google_ai_studio_key
+```
+
+Gemini Flash phù hợp demo rẻ/free-friendly, nhưng free tier có quota/rate limit và không nên xem là production plan cho nhiều user.
+
+`AI_PROVIDER=openrouter` gọi endpoint OpenAI-compatible của OpenRouter. Mặc định:
+
+```txt
+OPENROUTER_MODEL=openrouter/free
+OPENROUTER_API_KEY=your_openrouter_key
+```
+
+OpenRouter model free thay đổi theo account/quota. Nếu `openrouter/free` không khả dụng, đổi sang một model free hợp lệ trong OpenRouter dashboard.
+
+`AI_PROVIDER=ollama` gọi local Ollama, không cần cloud API key. Mặc định:
+
+```txt
+OLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_MODEL=llama3.1
+```
+
+Cài và chạy Ollama:
+
+```bash
+ollama pull llama3.1
+ollama serve
+```
+
+Sau đó chạy backend:
+
+```bash
+AI_PROVIDER=ollama npm run dev:api
+```
+
+Nếu Ollama chưa chạy hoặc model chưa pull, backend sẽ trả lỗi rõ từ provider và content item được mark `failed`.
+
+Tất cả provider đều đi qua cùng validation/normalization: key points không rỗng, flashcards không rỗng, MCQ có đúng 4 options, correct index nằm trong `0..3`, và `related_kp` map về key point hợp lệ. Nếu provider lỗi hoặc JSON không sửa được sau retry, content được mark `failed`.
+
+Test nhanh provider bằng sample:
+
+```bash
+npm run dev:api
+npm run demo:sample -- short
+```
+
+Dùng cùng command cho `mock`, `gemini`, `openrouter`, hoặc `ollama` sau khi set env tương ứng.
 
 ## E2E DB test với Supabase thật
 

@@ -33,6 +33,15 @@ export class AIStudyGenerator {
     if (config.aiProvider === "claude" || config.aiProvider === "anthropic") {
       return this.validate(await callClaude(rawText), rawText);
     }
+    if (config.aiProvider === "gemini") {
+      return this.validate(await callGemini(rawText), rawText);
+    }
+    if (config.aiProvider === "openrouter") {
+      return this.validate(await callOpenRouter(rawText), rawText);
+    }
+    if (config.aiProvider === "ollama") {
+      return this.validate(await callOllama(rawText), rawText);
+    }
     return this.validate(mockGeneration(rawText), rawText);
   }
 
@@ -92,6 +101,103 @@ async function callClaude(rawText: string): Promise<unknown> {
   }
   const data = await response.json() as { content?: Array<{ type: string; text?: string }> };
   return parseJsonWithRepair(data.content?.find((part) => part.type === "text")?.text ?? "");
+}
+
+async function callGemini(rawText: string): Promise<unknown> {
+  if (!config.geminiApiKey) {
+    throw new Error("GEMINI_API_KEY or AI_PROVIDER_API_KEY is required for Gemini provider");
+  }
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.geminiModel)}:generateContent`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": config.geminiApiKey
+    },
+    body: JSON.stringify({
+      system_instruction: {
+        parts: [{ text: systemPrompt }]
+      },
+      contents: [
+        {
+          role: "user",
+          parts: [{ text: buildUserPrompt(rawText) }]
+        }
+      ],
+      generationConfig: {
+        temperature: 0.2,
+        responseMimeType: "application/json"
+      }
+    })
+  });
+  if (!response.ok) {
+    throw new Error(`Gemini request failed: ${response.status} ${await response.text().catch(() => "")}`.trim());
+  }
+  const data = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+  const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") ?? "";
+  return parseJsonWithRepair(text);
+}
+
+async function callOpenRouter(rawText: string): Promise<unknown> {
+  if (!config.openRouterApiKey) {
+    throw new Error("OPENROUTER_API_KEY or AI_PROVIDER_API_KEY is required for OpenRouter provider");
+  }
+  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${config.openRouterApiKey}`,
+      "HTTP-Referer": "http://localhost",
+      "X-Title": "30-Minute Study App"
+    },
+    body: JSON.stringify({
+      model: config.openRouterModel,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: buildUserPrompt(rawText) }
+      ],
+      response_format: { type: "json_object" },
+      temperature: 0.2
+    })
+  });
+  if (!response.ok) {
+    throw new Error(`OpenRouter request failed: ${response.status} ${await response.text().catch(() => "")}`.trim());
+  }
+  const data = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
+  return parseJsonWithRepair(data.choices?.[0]?.message?.content ?? "");
+}
+
+async function callOllama(rawText: string): Promise<unknown> {
+  const baseUrl = config.ollamaBaseUrl.replace(/\/+$/, "");
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/api/generate`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model: config.ollamaModel,
+        system: systemPrompt,
+        prompt: buildUserPrompt(rawText),
+        format: "json",
+        stream: false,
+        options: {
+          temperature: 0.2
+        }
+      })
+    });
+  } catch {
+    throw new Error(`Ollama is not reachable at ${baseUrl}. Start Ollama and pull model "${config.ollamaModel}".`);
+  }
+  if (!response.ok) {
+    const body = await response.text().catch(() => "");
+    throw new Error(`Ollama request failed: ${response.status}. Make sure Ollama is running and model "${config.ollamaModel}" is pulled. ${body}`.trim());
+  }
+  const data = await response.json() as { response?: string; error?: string };
+  if (data.error) {
+    throw new Error(`Ollama error: ${data.error}`);
+  }
+  return parseJsonWithRepair(data.response ?? "");
 }
 
 function parseJsonWithRepair(text: string): unknown {
