@@ -9,7 +9,8 @@ export const config = {
   openAiModel: process.env.OPENAI_MODEL ?? "gpt-4o-mini",
   claudeModel: process.env.CLAUDE_MODEL ?? "claude-3-5-haiku-latest",
   devUserId: process.env.DEV_USER_ID ?? "00000000-0000-0000-0000-000000000001",
-  corsOrigin: process.env.CORS_ORIGIN ?? "*"
+  corsOrigin: process.env.CORS_ORIGIN ?? "*",
+  allowDevUserFallback: process.env.ALLOW_DEV_USER_FALLBACK === "true" || process.env.NODE_ENV !== "production"
 };
 
 export function assertRuntimeConfig() {

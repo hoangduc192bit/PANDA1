@@ -49,10 +49,18 @@ Service role key chỉ dùng ở backend. Không đưa key này vào mobile clie
 
 ## Chạy migration Supabase
 
+Tạo Supabase project mới:
+
+1. Vào Supabase dashboard và tạo project.
+2. Lấy `Project URL` từ Project Settings.
+3. Lấy `service_role` key cho backend server only.
+4. Không đưa `service_role` key vào Expo/mobile env.
+
 Chạy SQL trong:
 
 ```txt
 supabase/migrations/202606190001_create_study_mvp.sql
+supabase/migrations/202606190002_add_phase8_indexes.sql
 ```
 
 Cách nhanh nhất trong MVP là mở Supabase SQL Editor và chạy toàn bộ file. Nếu dùng Supabase CLI:
@@ -68,6 +76,8 @@ supabase/seed.sql
 ```
 
 File seed tạo một bài học `ready`, flashcards, quiz và review schedule tới hạn cho `DEV_USER_ID` mặc định.
+
+Backend hiện dùng Supabase service role để ghi/đọc DB thông qua API server. RLS đã được bật và có policy select theo owner để sẵn sàng cho auth thật, nhưng service role bypass RLS theo thiết kế Supabase. Mobile không gọi Supabase trực tiếp bằng service role. Nếu sau này thêm `SUPABASE_ANON_KEY` vào mobile thì chỉ dùng cho Supabase Auth hoặc public-safe actions.
 
 ## Demo QA flow
 
@@ -212,7 +222,17 @@ Trả danh sách content đã tới hạn ôn lại.
 
 ## Auth trong MVP
 
-MVP dùng `x-user-id` header hoặc `DEV_USER_ID` để giả lập user. Cấu trúc service đã tách `getUserId()` để sau này thay bằng Supabase Auth session/JWT mà không phải sửa business logic.
+MVP hỗ trợ hai đường auth:
+
+- Nếu request có `Authorization: Bearer <supabase access token>`, backend verify token bằng Supabase Auth và dùng `data.user.id`.
+- Nếu không có token, backend fallback sang `x-user-id` hoặc `DEV_USER_ID` khi `ALLOW_DEV_USER_FALLBACK=true` hoặc khi không chạy production.
+
+Production không tự động dùng `DEV_USER_ID` nếu không bật rõ `ALLOW_DEV_USER_FALLBACK=true`. Để chạy gần production hơn, đặt:
+
+```txt
+NODE_ENV=production
+ALLOW_DEV_USER_FALLBACK=false
+```
 
 ## AI mode
 
@@ -221,6 +241,36 @@ MVP dùng `x-user-id` header hoặc `DEV_USER_ID` để giả lập user. Cấu 
 `AI_PROVIDER=openai` gọi OpenAI Chat Completions JSON mode.
 
 `AI_PROVIDER=claude` gọi Anthropic Messages API và parse JSON trả về.
+
+## E2E DB test với Supabase thật
+
+Yêu cầu:
+
+- Đã chạy migration trên Supabase project.
+- `.env` có `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `AI_PROVIDER=mock` hoặc provider thật.
+- Backend đang chạy bằng `npm run dev:api`.
+
+Chạy:
+
+```bash
+npm run test:e2e:db
+```
+
+Script sẽ:
+
+1. Gọi `POST /content` bằng `short-study-sample.txt`.
+2. Query Supabase thật để kiểm tra `content_items.status = ready`.
+3. Kiểm tra có `key_points`, `flashcards`, `quiz_questions`.
+4. Submit một vài quiz attempts qua API.
+5. Gọi `GET /content/:id/result`.
+6. Gọi `POST /review/schedule`.
+7. Đặt `next_review_at` về quá khứ bằng service role để kiểm tra `GET /review/due`.
+
+Có thể truyền sample khác:
+
+```bash
+npm run test:e2e:db -- apps/api/samples/medium-study-sample.txt
+```
 
 ## Chưa làm trong MVP
 

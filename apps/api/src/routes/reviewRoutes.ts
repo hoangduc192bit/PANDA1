@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { getUserId } from "../http/auth.js";
+import { getCurrentUserId } from "../http/auth.js";
 import { reviewScheduleSchema } from "../validators/content.js";
 import { ResultService } from "../services/resultService.js";
 import { ReviewService } from "../services/reviewService.js";
@@ -8,7 +8,7 @@ export const reviewRoutes = Router();
 
 reviewRoutes.post("/schedule", async (req, res, next) => {
   try {
-    const userId = getUserId(req);
+    const userId = await getCurrentUserId(req);
     const body = reviewScheduleSchema.parse(req.body);
     if (body.accuracy === undefined) {
       return res.json(await ResultService.get(userId, body.content_item_id));
@@ -21,10 +21,9 @@ reviewRoutes.post("/schedule", async (req, res, next) => {
 
 reviewRoutes.get("/due", async (req, res, next) => {
   try {
-    const userId = getUserId(req);
+    const userId = await getCurrentUserId(req);
     res.json({ items: await ReviewService.due(userId) });
   } catch (error) {
     next(error);
   }
 });
-
