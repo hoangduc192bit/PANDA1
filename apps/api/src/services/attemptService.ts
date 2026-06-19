@@ -1,0 +1,56 @@
+import { supabase, unwrap } from "../db/supabase.js";
+import { ContentService } from "./contentService.js";
+
+type AttemptInput = {
+  content_item_id: string;
+  quiz_question_id?: string | null;
+  flashcard_id?: string | null;
+  related_kp_id?: string | null;
+  answer_index?: number | null;
+  is_correct?: boolean | null;
+  time_spent_seconds?: number | null;
+};
+
+export class AttemptService {
+  static async record(userId: string, input: AttemptInput) {
+    await ContentService.assertOwned(userId, input.content_item_id);
+
+    let isCorrect = input.is_correct ?? null;
+    let relatedKpId = input.related_kp_id ?? null;
+
+    if (input.quiz_question_id) {
+      const question = unwrap(
+        await supabase
+          .from("quiz_questions")
+          .select("correct_index,related_kp_id")
+          .eq("id", input.quiz_question_id)
+          .eq("content_item_id", input.content_item_id)
+          .single()
+      ) as { correct_index: number; related_kp_id: string | null };
+      if (input.answer_index !== null && input.answer_index !== undefined) {
+        isCorrect = input.answer_index === question.correct_index;
+      }
+      relatedKpId = relatedKpId ?? question.related_kp_id;
+    }
+
+    const attempt = unwrap(
+      await supabase
+        .from("attempts")
+        .insert({
+          user_id: userId,
+          content_item_id: input.content_item_id,
+          flashcard_id: input.flashcard_id ?? null,
+          quiz_question_id: input.quiz_question_id ?? null,
+          related_kp_id: relatedKpId,
+          answer_index: input.answer_index ?? null,
+          is_correct: isCorrect,
+          time_spent_seconds: input.time_spent_seconds ?? null
+        })
+        .select("id,is_correct,related_kp_id")
+        .single()
+    );
+
+    return attempt;
+  }
+}
+
