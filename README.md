@@ -1,5 +1,18 @@
 # 30-Minute Study App
 
+## Web app
+
+The web-first client lives in `apps/web` and uses the existing Express API.
+
+Create `apps/web/.env` from `apps/web/.env.example`, then run the API and web client in separate terminals:
+
+```bash
+npm run dev:api
+npm run dev:web
+```
+
+Open `http://localhost:5173`. Only `VITE_API_URL` and `VITE_DEV_USER_ID` belong in the web environment. Never expose the Supabase service role or an AI provider key through `VITE_*`.
+
 MVP mobile app học nhanh bằng AI. Người dùng paste text, backend tạo tóm tắt, key points, flashcards, quiz, attempts, result summary và review schedule.
 
 ## Stack

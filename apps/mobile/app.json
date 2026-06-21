@@ -3,17 +3,27 @@
     "name": "30-Minute Study",
     "slug": "thirty-minute-study",
     "version": "0.1.0",
+    "sdkVersion": "54.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "assetBundlePatterns": ["**/*"],
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#f7faf8"
+        "backgroundColor": "#0a0f0d"
       }
-    }
+    },
+    "plugins": [
+      "expo-document-picker",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Ứng dụng cần truy cập ảnh để bạn có thể tạo bài học từ hình ảnh.",
+          "cameraPermission": "Ứng dụng cần dùng camera để chụp ảnh tài liệu."
+        }
+      ]
+    ]
   }
 }
-

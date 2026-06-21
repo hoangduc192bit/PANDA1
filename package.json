@@ -8,6 +8,8 @@
   ],
   "scripts": {
     "dev:api": "npm run dev -w apps/api",
+    "dev:web": "npm run dev -w apps/web",
+    "build:web": "npm run build -w apps/web",
     "dev:mobile": "npm run start -w apps/mobile",
     "demo:sample": "npm run demo:sample -w apps/api --",
     "test:e2e:db": "npm run test:e2e:db -w apps/api --",
